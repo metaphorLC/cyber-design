@@ -39,11 +39,13 @@ const float TILT = 0.20f;      // look-down: screen y per unit of depth
 const float SPIN_T = 12.0f;    // seconds a turn
 const float GROW_T = 5.0f;     // seconds to grow up
 
-// the S3 has the RAM for a denser tree; the C3's .bss is ~4 KB short of it
+// the S3 has the RAM for a denser tree; the C3's .bss cannot take it - with
+// the fireworks and the snow it overflows DRAM, so the C3 gets fewer foliage
+// points (3600 still reads as a dense tree)
 #if defined(CONFIG_IDF_TARGET_ESP32S3)
 const int N_FOL = 5600;
 #else
-const int N_FOL = 4000;
+const int N_FOL = 3600;
 #endif
 const int N_STR = 2, PER_STR = 110, N_LIT = N_STR * PER_STR;
 const float TURNS = 4.5f;     // turns each string makes, floor to tip
