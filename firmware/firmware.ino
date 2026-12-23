@@ -93,9 +93,9 @@ static const char* PREF_MODE = "mode";
 static const char* PREF_THEME = "theme";
 static const char* PREF_AUTO = "auto";      // 1: the tree changes colour by itself
 
-// What the panel shows: the tank, or the Christmas tree. Saved, so a reboot
-// comes back to the same one.
-static uint8_t gMode = MODE_TANK;
+// What the panel shows. This build is TREE-ONLY: the panel always shows the
+// Christmas tree and there is no way back to the tank (see loadMode / MODE).
+static uint8_t gMode = MODE_TREE;
 static ButtonFSM gBoot;                 // GPIO0, the BOOT key: active low
 static const int PIN_BOOT = 0;
 
@@ -106,14 +106,13 @@ static void saveByte(const char* key, uint8_t v) {
 }
 
 static void loadMode() {
-  uint8_t m = MODE_TANK, t = TT_MULTI, a = 1;
+  uint8_t t = TT_MULTI, a = 1;
   if (prefs.begin(PREF_NS, true)) {
-    m = prefs.getUChar(PREF_MODE, MODE_TANK);
     t = prefs.getUChar(PREF_THEME, TT_MULTI);
     a = prefs.getUChar(PREF_AUTO, 1);
     prefs.end();
   }
-  gMode = clampMode(m);
+  gMode = MODE_TREE;                // tree-only build: ignore any saved tank
   treeSetTheme(clampTheme(t));
   treeSetAuto(a != 0);
 }
@@ -172,14 +171,13 @@ static void showHelp() {
   Serial.print("Aquarium Espresso (ESP32-C3)\n");
 #endif
   Serial.print(R"(
-Mode (saved):
- MODE TREE     the Christmas tree
- MODE TANK     the aquarium
+Mode (tree-only build):
+ MODE TREE     the Christmas tree (the only mode this build has)
  MODE          which one is showing
  THEME AUTO    the tree changes colour by itself, every 15 s (default)
  THEME <name>  stay on one: MULTI ICE GOLD
  THEME         which theme is set
- BOOT key      short press: next colour, and stay on it (tree) / hold 1 s: switch mode
+ BOOT key      short press: next colour, and stay on it
 
 Command:
  SET [SlotNum 1-5] [Species]
@@ -310,16 +308,14 @@ static void runCommand(char* line) {
     xSemaphoreGive(semDone);
 #endif
   } else if (!strcasecmp(tok[0], "MODE")) {
+    // tree-only build: the tank is gone, TREE is the only mode there is
     if (n == 1) {
-      Serial.println(gMode == MODE_TREE ? "MODE TREE" : "MODE TANK");
+      Serial.println("MODE TREE");
     } else if (n == 2 && !strcasecmp(tok[1], "TREE")) {
       setMode(MODE_TREE);
       Serial.println("MODE TREE OK");
-    } else if (n == 2 && (!strcasecmp(tok[1], "TANK") || !strcasecmp(tok[1], "FISH"))) {
-      setMode(MODE_TANK);
-      Serial.println("MODE TANK OK");
     } else {
-      Serial.println("ERROR: MODE TREE | MODE TANK");
+      Serial.println("ERROR: MODE TREE");
     }
   } else if (!strcasecmp(tok[0], "THEME")) {
     if (n == 1) {
@@ -556,18 +552,11 @@ void loop() {
   if (recLeft > 0) dt = REC_DT;
 #endif
 
-  // the BOOT key: hold it to switch, tap it for the tree's next colours
-  switch (gBoot.update(digitalRead(PIN_BOOT) == LOW, millis())) {
-    case 1:
-      if (gMode == MODE_TREE) {
-        setTheme((uint8_t)((treeTheme() + 1) % TT_COUNT));
-        printTheme(" OK");
-      }
-      break;
-    case 2:
-      setMode(gMode == MODE_TREE ? MODE_TANK : MODE_TREE);
-      Serial.println(gMode == MODE_TREE ? "MODE TREE OK" : "MODE TANK OK");
-      break;
+  // the BOOT key: tap it for the tree's next colours. Tree-only build, so
+  // the long press has nothing to switch to and is ignored.
+  if (gBoot.update(digitalRead(PIN_BOOT) == LOW, millis()) == 1) {
+    setTheme((uint8_t)((treeTheme() + 1) % TT_COUNT));
+    printTheme(" OK");
   }
 
   if (gMode == MODE_TREE) {
